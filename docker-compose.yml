@@ -1,0 +1,47 @@
+services:
+  payment:
+    build: ./services/payment
+    container_name: lab-payment
+    environment:
+      # ok | error
+      PAYMENT_MODE: ${PAYMENT_MODE:-ok}
+      # simula lentidão (segundos)
+      PAYMENT_DELAY_SECONDS: ${PAYMENT_DELAY_SECONDS:-0}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  order:
+    build: ./services/order
+    container_name: lab-order
+    environment:
+      PAYMENT_URL: http://payment:8000
+      # timeout (segundos) na chamada ao payment
+      ORDER_PAYMENT_TIMEOUT: ${ORDER_PAYMENT_TIMEOUT:-2}
+      # limite de concorrência (para mostrar saturação)
+      ORDER_WORKERS: ${ORDER_WORKERS:-2}
+    depends_on:
+      payment:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  checkout:
+    build: ./services/checkout
+    container_name: lab-checkout
+    ports:
+      - "8080:8000"
+    environment:
+      ORDER_URL: http://order:8000
+      # timeout (segundos) na chamada ao order
+      CHECKOUT_ORDER_TIMEOUT: ${CHECKOUT_ORDER_TIMEOUT:-3}
+      # limite de concorrência (para mostrar saturação)
+      CHECKOUT_WORKERS: ${CHECKOUT_WORKERS:-2}
+    depends_on:
+      order:
+        condition: service_healthy
